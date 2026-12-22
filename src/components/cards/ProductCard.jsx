@@ -50,8 +50,15 @@ export function ProductCard({ product, index = 0 }) {
                             <Badge className="bg-violet-50 text-violet-700 border border-violet-200 text-[10px] font-bold uppercase tracking-wider px-2.5 py-0.5 rounded-full">
                                 {product.category_name}
                             </Badge>
-                            <Badge className="bg-amber-50 text-amber-700 border border-amber-200 text-[10px] font-semibold px-2 py-0.5 rounded-full">
-                                Sample
+                            <Badge
+                                className={cn(
+                                    "border text-[10px] font-semibold px-2 py-0.5 rounded-full",
+                                    product.source === "serper_live"
+                                        ? "bg-emerald-50 text-emerald-700 border-emerald-200"
+                                        : "bg-amber-50 text-amber-700 border-amber-200"
+                                )}
+                            >
+                                {product.source === "serper_live" ? "Live" : "Sample"}
                             </Badge>
                         </div>
 
@@ -87,7 +94,7 @@ export function ProductCard({ product, index = 0 }) {
                         <div
                             className={cn(
                                 "rounded-2xl p-3 border transition-colors",
-                                amazonCheaper
+                                amazonCheaper && product.flipkart_price !== null
                                     ? "bg-emerald-50/80 border-emerald-300"
                                     : "bg-slate-50 border-slate-200/80"
                             )}
@@ -96,15 +103,21 @@ export function ProductCard({ product, index = 0 }) {
                                 <span className="text-[10px] font-black uppercase tracking-wider text-slate-600">
                                     Amazon
                                 </span>
-                                {amazonCheaper && (
+                                {amazonCheaper && product.flipkart_price !== null && (
                                     <span className="text-[9px] font-black uppercase px-1.5 py-0.5 rounded bg-emerald-600 text-white">
                                         Best
                                     </span>
                                 )}
                             </div>
-                            <p className={cn("text-sm sm:text-base font-black", amazonCheaper ? "text-emerald-700" : "text-slate-800")}>
-                                {formatINR(product.amazon_price)}
-                            </p>
+                            {product.amazon_price !== null ? (
+                                <p className={cn("text-sm sm:text-base font-black", amazonCheaper && product.flipkart_price !== null ? "text-emerald-700" : "text-slate-800")}>
+                                    {formatINR(product.amazon_price)}
+                                </p>
+                            ) : (
+                                <p className="text-xs font-semibold text-slate-400">
+                                    Not available on Amazon
+                                </p>
+                            )}
                             {product.amazon_url && (
                                 <a
                                     href={product.amazon_url}
@@ -120,7 +133,7 @@ export function ProductCard({ product, index = 0 }) {
                         <div
                             className={cn(
                                 "rounded-2xl p-3 border transition-colors",
-                                flipkartCheaper
+                                flipkartCheaper && product.amazon_price !== null
                                     ? "bg-emerald-50/80 border-emerald-300"
                                     : "bg-slate-50 border-slate-200/80"
                             )}
@@ -129,15 +142,21 @@ export function ProductCard({ product, index = 0 }) {
                                 <span className="text-[10px] font-black uppercase tracking-wider text-slate-600">
                                     Flipkart
                                 </span>
-                                {flipkartCheaper && (
+                                {flipkartCheaper && product.amazon_price !== null && (
                                     <span className="text-[9px] font-black uppercase px-1.5 py-0.5 rounded bg-emerald-600 text-white">
                                         Best
                                     </span>
                                 )}
                             </div>
-                            <p className={cn("text-sm sm:text-base font-black", flipkartCheaper ? "text-emerald-700" : "text-slate-800")}>
-                                {formatINR(product.flipkart_price)}
-                            </p>
+                            {product.flipkart_price !== null ? (
+                                <p className={cn("text-sm sm:text-base font-black", flipkartCheaper && product.amazon_price !== null ? "text-emerald-700" : "text-slate-800")}>
+                                    {formatINR(product.flipkart_price)}
+                                </p>
+                            ) : (
+                                <p className="text-xs font-semibold text-slate-400">
+                                    Not available on Flipkart
+                                </p>
+                            )}
                             {product.flipkart_url && (
                                 <a
                                     href={product.flipkart_url}
@@ -159,8 +178,10 @@ export function ProductCard({ product, index = 0 }) {
                             <TrendingDown className="w-3.5 h-3.5" />
                             Save {formatINR(product.savings)} ({product.savings_percent}%)
                         </span>
-                    ) : (
+                    ) : product.amazon_price !== null && product.flipkart_price !== null ? (
                         <span className="text-xs font-semibold text-slate-400">Same price</span>
+                    ) : (
+                        <span className="text-xs font-semibold text-slate-400">Single store</span>
                     )}
 
                     <Link
