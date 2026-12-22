@@ -139,25 +139,30 @@ const PRODUCT_SELECT_SQL = `
   LEFT JOIN Platforms pl ON l.platform_id = pl.platform_id
 `;
 
+function toPositivePrice(value) {
+  if (value === null || value === undefined || value === '') return null;
+  const num = Number(value);
+  return Number.isFinite(num) && num > 0 ? Math.round(num * 100) / 100 : null;
+}
+
 function formatProductRow(row) {
-  const amazonPrice = row.amazon_price !== null ? Number(row.amazon_price) : null;
-  const flipkartPrice = row.flipkart_price !== null ? Number(row.flipkart_price) : null;
-  const bestPrice = row.best_price !== null ? Number(row.best_price) : null;
-  const maxPrice = row.max_price !== null ? Number(row.max_price) : null;
-  const savings = row.savings !== null ? Number(row.savings) : 0;
+  const amazonPrice = toPositivePrice(row.amazon_price);
+  const flipkartPrice = toPositivePrice(row.flipkart_price);
+  const validPrices = [amazonPrice, flipkartPrice].filter((v) => v !== null);
+  const hasBoth = validPrices.length === 2;
+
+  const bestPrice = validPrices.length > 0 ? Math.min(...validPrices) : null;
+  const maxPrice = validPrices.length > 0 ? Math.max(...validPrices) : null;
+  const savings = hasBoth ? Math.round((maxPrice - bestPrice) * 100) / 100 : 0;
 
   let cheaperPlatform = null;
-  if (amazonPrice !== null && flipkartPrice !== null) {
+  if (hasBoth) {
     if (amazonPrice < flipkartPrice) cheaperPlatform = 'Amazon';
     else if (flipkartPrice < amazonPrice) cheaperPlatform = 'Flipkart';
     else cheaperPlatform = 'Tie';
-  } else if (amazonPrice !== null) {
-    cheaperPlatform = 'Amazon';
-  } else if (flipkartPrice !== null) {
-    cheaperPlatform = 'Flipkart';
   }
 
-  const savingsPercent = maxPrice && maxPrice > 0 ? Math.round((savings / maxPrice) * 1000) / 10 : 0;
+  const savingsPercent = hasBoth && maxPrice > 0 && savings > 0 ? Math.round((savings / maxPrice) * 1000) / 10 : 0;
 
   return {
     product_id: row.product_id,
@@ -168,9 +173,9 @@ function formatProductRow(row) {
     category_id: row.category_id,
     category_name: row.category_name,
     amazon_price: amazonPrice,
-    amazon_url: row.amazon_url || null,
+    amazon_url: amazonPrice !== null ? row.amazon_url || null : null,
     flipkart_price: flipkartPrice,
-    flipkart_url: row.flipkart_url || null,
+    flipkart_url: flipkartPrice !== null ? row.flipkart_url || null : null,
     best_price: bestPrice,
     max_price: maxPrice,
     cheaper_platform: cheaperPlatform,

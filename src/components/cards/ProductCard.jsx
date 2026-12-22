@@ -6,7 +6,7 @@ import { Heart, ExternalLink, TrendingDown, ArrowUpRight } from "lucide-react";
 import { Card } from "../ui/Card";
 import { Badge } from "../ui/Badge";
 import { useAuth } from "../../context/AuthContext";
-import { formatINR } from "../../services/api";
+import { formatINR, toValidPrice } from "../../services/api";
 import { cn } from "../../utils/helpers";
 
 export function ProductCard({ product, index = 0 }) {
@@ -15,8 +15,13 @@ export function ProductCard({ product, index = 0 }) {
     const [savingWishlist, setSavingWishlist] = useState(false);
 
     const saved = isInWishlist(product.product_id);
-    const amazonCheaper = product.cheaper_platform === "Amazon";
-    const flipkartCheaper = product.cheaper_platform === "Flipkart";
+    const amazonPrice = toValidPrice(product.amazon_price);
+    const flipkartPrice = toValidPrice(product.flipkart_price);
+    const hasBoth = amazonPrice !== null && flipkartPrice !== null;
+    const amazonCheaper = hasBoth && amazonPrice < flipkartPrice;
+    const flipkartCheaper = hasBoth && flipkartPrice < amazonPrice;
+    const savings = hasBoth ? Math.abs(amazonPrice - flipkartPrice) : 0;
+    const savingsPercent = hasBoth && savings > 0 ? Math.round((savings / Math.max(amazonPrice, flipkartPrice)) * 1000) / 10 : 0;
 
     const handleWishlistClick = async (e) => {
         e.preventDefault();
@@ -94,7 +99,7 @@ export function ProductCard({ product, index = 0 }) {
                         <div
                             className={cn(
                                 "rounded-2xl p-3 border transition-colors",
-                                amazonCheaper && product.flipkart_price !== null
+                                amazonCheaper
                                     ? "bg-emerald-50/80 border-emerald-300"
                                     : "bg-slate-50 border-slate-200/80"
                             )}
@@ -103,22 +108,22 @@ export function ProductCard({ product, index = 0 }) {
                                 <span className="text-[10px] font-black uppercase tracking-wider text-slate-600">
                                     Amazon
                                 </span>
-                                {amazonCheaper && product.flipkart_price !== null && (
+                                {amazonCheaper && (
                                     <span className="text-[9px] font-black uppercase px-1.5 py-0.5 rounded bg-emerald-600 text-white">
                                         Best
                                     </span>
                                 )}
                             </div>
-                            {product.amazon_price !== null ? (
-                                <p className={cn("text-sm sm:text-base font-black", amazonCheaper && product.flipkart_price !== null ? "text-emerald-700" : "text-slate-800")}>
-                                    {formatINR(product.amazon_price)}
+                            {amazonPrice !== null ? (
+                                <p className={cn("text-sm sm:text-base font-black", amazonCheaper ? "text-emerald-700" : "text-slate-800")}>
+                                    {formatINR(amazonPrice)}
                                 </p>
                             ) : (
                                 <p className="text-xs font-semibold text-slate-400">
-                                    Not available on Amazon
+                                    Price not available
                                 </p>
                             )}
-                            {product.amazon_url && (
+                            {amazonPrice !== null && product.amazon_url && (
                                 <a
                                     href={product.amazon_url}
                                     target="_blank"
@@ -133,7 +138,7 @@ export function ProductCard({ product, index = 0 }) {
                         <div
                             className={cn(
                                 "rounded-2xl p-3 border transition-colors",
-                                flipkartCheaper && product.amazon_price !== null
+                                flipkartCheaper
                                     ? "bg-emerald-50/80 border-emerald-300"
                                     : "bg-slate-50 border-slate-200/80"
                             )}
@@ -142,22 +147,22 @@ export function ProductCard({ product, index = 0 }) {
                                 <span className="text-[10px] font-black uppercase tracking-wider text-slate-600">
                                     Flipkart
                                 </span>
-                                {flipkartCheaper && product.amazon_price !== null && (
+                                {flipkartCheaper && (
                                     <span className="text-[9px] font-black uppercase px-1.5 py-0.5 rounded bg-emerald-600 text-white">
                                         Best
                                     </span>
                                 )}
                             </div>
-                            {product.flipkart_price !== null ? (
-                                <p className={cn("text-sm sm:text-base font-black", flipkartCheaper && product.amazon_price !== null ? "text-emerald-700" : "text-slate-800")}>
-                                    {formatINR(product.flipkart_price)}
+                            {flipkartPrice !== null ? (
+                                <p className={cn("text-sm sm:text-base font-black", flipkartCheaper ? "text-emerald-700" : "text-slate-800")}>
+                                    {formatINR(flipkartPrice)}
                                 </p>
                             ) : (
                                 <p className="text-xs font-semibold text-slate-400">
-                                    Not available on Flipkart
+                                    Price not available
                                 </p>
                             )}
-                            {product.flipkart_url && (
+                            {flipkartPrice !== null && product.flipkart_url && (
                                 <a
                                     href={product.flipkart_url}
                                     target="_blank"
@@ -173,12 +178,12 @@ export function ProductCard({ product, index = 0 }) {
 
                 {/* Footer: Savings + Details Link */}
                 <div className="flex items-center justify-between gap-2 pt-3 border-t border-slate-100">
-                    {product.savings > 0 ? (
+                    {hasBoth && savings > 0 ? (
                         <span className="inline-flex items-center gap-1 text-xs font-bold text-emerald-600">
                             <TrendingDown className="w-3.5 h-3.5" />
-                            Save {formatINR(product.savings)} ({product.savings_percent}%)
+                            Save {formatINR(savings)} ({savingsPercent}%)
                         </span>
-                    ) : product.amazon_price !== null && product.flipkart_price !== null ? (
+                    ) : hasBoth ? (
                         <span className="text-xs font-semibold text-slate-400">Same price</span>
                     ) : (
                         <span className="text-xs font-semibold text-slate-400">Single store</span>

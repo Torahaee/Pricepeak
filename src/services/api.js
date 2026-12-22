@@ -36,9 +36,15 @@ export async function apiRequest(path, options = {}) {
   return data;
 }
 
-export function formatINR(value) {
+export function toValidPrice(value) {
+  if (value === null || value === undefined || value === "") return null;
   const num = Number(value);
-  if (!Number.isFinite(num)) return "—";
+  return Number.isFinite(num) && num > 0 ? num : null;
+}
+
+export function formatINR(value) {
+  const num = toValidPrice(value);
+  if (num === null) return "Price not available";
   return `₹${num.toLocaleString("en-IN", {
     minimumFractionDigits: 0,
     maximumFractionDigits: 2,

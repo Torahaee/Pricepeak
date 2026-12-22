@@ -15,7 +15,7 @@ import { Card } from "../components/ui/Card";
 import { Badge } from "../components/ui/Badge";
 import { Footer } from "../components/navigation/Footer";
 import { useAuth } from "../context/AuthContext";
-import { apiRequest, formatINR } from "../services/api";
+import { apiRequest, formatINR, toValidPrice } from "../services/api";
 import { cn } from "../utils/helpers";
 
 export function ProductAnalysisPage() {
@@ -150,15 +150,21 @@ export function ProductAnalysisPage() {
                             {[
                                 {
                                     name: "Amazon",
-                                    price: product.amazon_price,
+                                    price: toValidPrice(product.amazon_price),
                                     url: product.amazon_url,
-                                    isCheaper: product.cheaper_platform === "Amazon",
+                                    isCheaper:
+                                        toValidPrice(product.amazon_price) !== null &&
+                                        toValidPrice(product.flipkart_price) !== null &&
+                                        toValidPrice(product.amazon_price) < toValidPrice(product.flipkart_price),
                                 },
                                 {
                                     name: "Flipkart",
-                                    price: product.flipkart_price,
+                                    price: toValidPrice(product.flipkart_price),
                                     url: product.flipkart_url,
-                                    isCheaper: product.cheaper_platform === "Flipkart",
+                                    isCheaper:
+                                        toValidPrice(product.amazon_price) !== null &&
+                                        toValidPrice(product.flipkart_price) !== null &&
+                                        toValidPrice(product.flipkart_price) < toValidPrice(product.amazon_price),
                                 },
                             ].map((store) => (
                                 <Card
@@ -182,14 +188,22 @@ export function ProductAnalysisPage() {
                                         )}
                                     </div>
 
-                                    <p className="text-3xl font-black text-slate-900 mb-1">
-                                        {formatINR(store.price)}
-                                    </p>
+                                    {store.price !== null ? (
+                                        <p className="text-3xl font-black text-slate-900 mb-1">
+                                            {formatINR(store.price)}
+                                        </p>
+                                    ) : (
+                                        <p className="text-xl font-bold text-slate-400 mb-1">
+                                            Price not available
+                                        </p>
+                                    )}
                                     <p className="text-xs font-semibold text-amber-700 mb-5">
-                                        Sample price — check store for live price
+                                        {store.price !== null
+                                            ? "Sample price — check store for live price"
+                                            : "No valid price found"}
                                     </p>
 
-                                    {store.url && (
+                                    {store.price !== null && store.url && (
                                         <a
                                             href={store.url}
                                             target="_blank"
