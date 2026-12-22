@@ -1,0 +1,241 @@
+// Serper Google Shopping API integration with MySQL cache (gl: "in")
+
+const SERPER_ENDPOINT = 'https://google.serper.dev/shopping';
+const DEFAULT_CACHE_TTL_HOURS = 24;
+const DEFAULT_TIMEOUT_MS = 7000;
+
+export function normalizeCacheKey(rawQuery) {
+  return String(rawQuery || '')
+    .toLowerCase()
+    .trim()
+    .replace(/\s+/g, ' ')
+    .slice(0, 250);
+}
+
+export function parseInrPrice(rawPrice) {
+  if (typeof rawPrice === 'number') {
+    return Number.isFinite(rawPrice) && rawPrice > 0 ? rawPrice : null;
+  }
+  const str = String(rawPrice || '');
+  const match = str.replace(/,/g, '').match(/(\d+(?:\.\d{1,2})?)/);
+  if (!match) return null;
+  const num = Number(match[1]);
+  return Number.isFinite(num) && num > 0 ? num : null;
+}
+
+function detectPlatform(item) {
+  const source = String(item?.source || '').toLowerCase();
+  const link = String(item?.link || '').toLowerCase();
+  if (source.includes('amazon') || link.includes('amazon.in') || link.includes('amazon.')) {
+    return 'Amazon';
+  }
+  if (source.includes('flipkart') || link.includes('flipkart.com') || link.includes('flipkart.')) {
+    return 'Flipkart';
+  }
+  return null;
+}
+
+function normalizeTitleKey(title) {
+  return String(title || '')
+    .toLowerCase()
+    .replace(/\([^)]*\)/g, ' ')
+    .replace(/[^a-z0-9\s]/g, ' ')
+    .replace(/\b(new|latest|with|for|and|the|black|white|blue|green|red|silver|gold|grey|gray|pink|purple|titanium)\b/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .split(' ')
+    .slice(0, 5)
+    .join(' ');
+}
+
+function formatLiveGroup(group, index) {
+  const amazonPrice = group.amazon ? group.amazon.price : null;
+  const flipkartPrice = group.flipkart ? group.flipkart.price : null;
+  const prices = [amazonPrice, flipkartPrice].filter((v) => v !== null);
+  const bestPrice = prices.length > 0 ? Math.min(...prices) : null;
+  const maxPrice = prices.length > 0 ? Math.max(...prices) : null;
+  const savings = prices.length === 2 ? Math.round((maxPrice - bestPrice) * 100) / 100 : 0;
+
+  let cheaperPlatform = null;
+  if (amazonPrice !== null && flipkartPrice !== null) {
+    cheaperPlatform = amazonPrice < flipkartPrice ? 'Amazon' : flipkartPrice < amazonPrice ? 'Flipkart' : 'Tie';
+  } else if (amazonPrice !== null) {
+    cheaperPlatform = 'Amazon';
+  } else if (flipkartPrice !== null) {
+    cheaperPlatform = 'Flipkart';
+  }
+
+  const savingsPercent = maxPrice && maxPrice > 0 && savings > 0 ? Math.round((savings / maxPrice) * 1000) / 10 : 0;
+  const displayTitle = group.amazon?.title || group.flipkart?.title || 'Product';
+  const brandGuess = displayTitle.split(' ')[0] || 'Live';
+
+  return {
+    product_id: -(index + 1), // negative synthetic ID distinguishes live Serper items from seeded DB rows
+    product_name: displayTitle,
+    brand: brandGuess,
+    image_url: group.amazon?.imageUrl || group.flipkart?.imageUrl || null,
+    description: `Live shopping result fetched from Google Shopping (India) via Serper.`,
+    category_id: 0,
+    category_name: 'Live Result',
+    amazon_price: amazonPrice,
+    amazon_url: group.amazon?.link || null,
+    flipkart_price: flipkartPrice,
+    flipkart_url: group.flipkart?.link || null,
+    best_price: bestPrice,
+    max_price: maxPrice,
+    cheaper_platform: cheaperPlatform,
+    savings,
+    savings_percent: savingsPercent,
+    price_label: 'live price',
+    source: 'serper_live',
+  };
+}
+
+export async function ensureSearchCacheTable(dbPromise) {
+  await dbPromise.query(`
+    CREATE TABLE IF NOT EXISTS SearchCache (
+      cache_key VARCHAR(255) PRIMARY KEY,
+      query_text VARCHAR(255) NOT NULL,
+      results_json LONGTEXT NOT NULL,
+      source VARCHAR(50) NOT NULL DEFAULT 'serper_live',
+      created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+      expires_at DATETIME NOT NULL
+    )
+  `);
+}
+
+export async function getCachedSearch(dbPromise, query) {
+  const key = normalizeCacheKey(query);
+  if (!key) return null;
+
+  const [rows] = await dbPromise.query(
+    `SELECT results_json, source, created_at
+     FROM SearchCache
+     WHERE cache_key = ? AND expires_at > NOW()
+     LIMIT 1`,
+    [key]
+  );
+
+  if (!rows || rows.length === 0) return null;
+  try {
+    const parsed = JSON.parse(rows[0].results_json);
+    if (!Array.isArray(parsed)) return null;
+    return {
+      results: parsed,
+      source: rows[0].source,
+      cached_at: rows[0].created_at,
+    };
+  } catch {
+    return null;
+  }
+}
+
+export async function saveCachedSearch(dbPromise, query, results, ttlHours = DEFAULT_CACHE_TTL_HOURS) {
+  const key = normalizeCacheKey(query);
+  if (!key || !Array.isArray(results) || results.length === 0) return;
+
+  await dbPromise.query(
+    `INSERT INTO SearchCache (cache_key, query_text, results_json, source, created_at, expires_at)
+     VALUES (?, ?, ?, 'serper_live', NOW(), DATE_ADD(NOW(), INTERVAL ? HOUR))
+     ON DUPLICATE KEY UPDATE
+       query_text = VALUES(query_text),
+       results_json = VALUES(results_json),
+       source = VALUES(source),
+       created_at = NOW(),
+       expires_at = DATE_ADD(NOW(), INTERVAL ? HOUR)`,
+    [key, String(query).trim().slice(0, 250), JSON.stringify(results), ttlHours, ttlHours]
+  );
+}
+
+/**
+ * Fetches live Amazon & Flipkart prices from Serper Shopping API (India: gl="in").
+ * Never throws; returns [] on missing key, timeout, API error, or no Amazon/Flipkart hits.
+ */
+export async function fetchLivePricesFromSerper(query, { timeoutMs = DEFAULT_TIMEOUT_MS } = {}) {
+  const apiKey = String(process.env.SERPER_API_KEY || '').trim();
+  if (!apiKey) {
+    return { ok: false, reason: 'missing_api_key', results: [] };
+  }
+
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+
+  try {
+    const response = await fetch(SERPER_ENDPOINT, {
+      method: 'POST',
+      headers: {
+        'X-API-KEY': apiKey,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({
+        q: String(query).trim(),
+        gl: 'in',
+        hl: 'en',
+        num: 20,
+      }),
+      signal: controller.signal,
+    });
+
+    if (!response.ok) {
+      const errText = await response.text().catch(() => '');
+      console.warn(`Serper HTTP ${response.status}:`, errText.slice(0, 200));
+      return { ok: false, reason: `http_${response.status}`, results: [] };
+    }
+
+    const data = await response.json();
+    const shopping = Array.isArray(data?.shopping) ? data.shopping : [];
+
+    // Filter to Amazon and Flipkart entries with valid INR prices
+    const candidates = [];
+    for (const item of shopping) {
+      const platform = detectPlatform(item);
+      if (!platform) continue;
+      const price = parseInrPrice(item.price);
+      if (price === null) continue;
+      candidates.push({
+        platform,
+        title: String(item.title || '').trim(),
+        price,
+        link: item.link || null,
+        imageUrl: item.imageUrl || null,
+      });
+    }
+
+    if (candidates.length === 0) {
+      return { ok: true, reason: 'no_amazon_flipkart_hits', results: [] };
+    }
+
+    // Group matching products across Amazon & Flipkart by normalized title prefix
+    const groups = new Map();
+    for (const c of candidates) {
+      const groupKey = normalizeTitleKey(c.title) || c.title.toLowerCase();
+      if (!groups.has(groupKey)) {
+        groups.set(groupKey, { amazon: null, flipkart: null });
+      }
+      const g = groups.get(groupKey);
+      if (c.platform === 'Amazon') {
+        if (!g.amazon || c.price < g.amazon.price) g.amazon = c;
+      } else if (c.platform === 'Flipkart') {
+        if (!g.flipkart || c.price < g.flipkart.price) g.flipkart = c;
+      }
+    }
+
+    const formatted = Array.from(groups.values())
+      .map((g, idx) => formatLiveGroup(g, idx))
+      .sort((a, b) => {
+        // Put two-platform side-by-side comparisons first, then lowest price
+        const aBoth = a.amazon_price !== null && a.flipkart_price !== null ? 1 : 0;
+        const bBoth = b.amazon_price !== null && b.flipkart_price !== null ? 1 : 0;
+        if (aBoth !== bBoth) return bBoth - aBoth;
+        return (a.best_price ?? 0) - (b.best_price ?? 0);
+      });
+
+    return { ok: true, reason: 'ok', results: formatted };
+  } catch (err) {
+    const reason = err?.name === 'AbortError' ? 'timeout' : 'network_error';
+    console.warn(`Serper fetch failed (${reason}):`, err?.message || err);
+    return { ok: false, reason, results: [] };
+  } finally {
+    clearTimeout(timer);
+  }
+}

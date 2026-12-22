@@ -1,113 +1,177 @@
-import React from "react";
-
+import React, { useState } from "react";
 import { motion } from "framer-motion";
-
-import { Link } from "react-router-dom";
-
-import {
-    ArrowUpRight,
-    TrendingDown,
-    Clock,
-} from "lucide-react";
+import { Link, useNavigate } from "react-router-dom";
+import { Heart, ExternalLink, TrendingDown, ArrowUpRight } from "lucide-react";
 
 import { Card } from "../ui/Card";
 import { Badge } from "../ui/Badge";
+import { useAuth } from "../../context/AuthContext";
+import { formatINR } from "../../services/api";
+import { cn } from "../../utils/helpers";
 
-export function ProductCard({
-                                id,
-                                name,
-                                image,
-                                oldPrice,
-                                newPrice,
-                                discount,
-                                index,
-                            }) {
+export function ProductCard({ product, index = 0 }) {
+    const navigate = useNavigate();
+    const { isInWishlist, toggleWishlist } = useAuth();
+    const [savingWishlist, setSavingWishlist] = useState(false);
+
+    const saved = isInWishlist(product.product_id);
+    const amazonCheaper = product.cheaper_platform === "Amazon";
+    const flipkartCheaper = product.cheaper_platform === "Flipkart";
+
+    const handleWishlistClick = async (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        if (savingWishlist) return;
+
+        setSavingWishlist(true);
+        try {
+            await toggleWishlist(product.product_id);
+        } catch (err) {
+            if (err.requiresAuth) {
+                navigate("/auth", { state: { from: window.location.pathname } });
+            }
+        } finally {
+            setSavingWishlist(false);
+        }
+    };
+
     return (
         <motion.div
-            initial={{
-                opacity: 0,
-                y: 20,
-            }}
-
-            animate={{
-                opacity: 1,
-                y: 0,
-            }}
-
-            transition={{
-                delay: index * 0.1,
-            }}
+            initial={{ opacity: 0, y: 14 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.25, delay: Math.min(index * 0.03, 0.25) }}
+            className="h-full"
         >
-            <Link to={`/analysis/${id}`}>
-
-                <Card className="group overflow-hidden bg-secondary/10 border-white/5 rounded-2xl hover:border-primary/50 transition-all duration-300">
-
-                    {/* Image */}
-                    <div className="aspect-[4/5] overflow-hidden relative">
-
-                        <img
-                            src={image}
-                            alt={name}
-                            className="w-full h-full object-cover transition-transform duration-500 group-hover:scale-110"
-                        />
-
-                        {/* Discount Badge */}
-                        <div className="absolute top-4 left-4">
-
-                            <Badge className="bg-primary text-white border-none font-bold">
-                                -{discount}%
+            <Card className="group h-full flex flex-col justify-between p-5 rounded-3xl border border-slate-200/80 bg-white/80 backdrop-blur-xl hover:border-violet-300 hover:shadow-[0_12px_32px_rgba(124,58,237,0.08)] transition-all duration-300">
+                <div>
+                    {/* Header: Category + Wishlist */}
+                    <div className="flex items-start justify-between gap-2 mb-3">
+                        <div className="flex flex-wrap items-center gap-1.5">
+                            <Badge className="bg-violet-50 text-violet-700 border border-violet-200 text-[10px] font-bold uppercase tracking-wider px-2.5 py-0.5 rounded-full">
+                                {product.category_name}
+                            </Badge>
+                            <Badge className="bg-amber-50 text-amber-700 border border-amber-200 text-[10px] font-semibold px-2 py-0.5 rounded-full">
+                                Sample
                             </Badge>
                         </div>
 
-                        {/* Hover Arrow */}
-                        <div className="absolute bottom-4 right-4 translate-y-12 group-hover:translate-y-0 transition-transform duration-300">
-
-                            <div className="w-10 h-10 bg-primary text-white rounded-full flex items-center justify-center shadow-lg">
-
-                                <ArrowUpRight className="w-5 h-5" />
-                            </div>
-                        </div>
+                        <button
+                            type="button"
+                            onClick={handleWishlistClick}
+                            disabled={savingWishlist}
+                            aria-label={saved ? "Remove from wishlist" : "Add to wishlist"}
+                            title={saved ? "Remove from wishlist" : "Save to wishlist"}
+                            className={cn(
+                                "w-9 h-9 rounded-full border flex items-center justify-center shrink-0 transition-all",
+                                saved
+                                    ? "bg-rose-50 border-rose-200 text-rose-500"
+                                    : "bg-white border-slate-200 text-slate-400 hover:text-rose-500 hover:border-rose-200"
+                            )}
+                        >
+                            <Heart className={cn("w-4 h-4", saved && "fill-current")} />
+                        </button>
                     </div>
 
-                    {/* Content */}
-                    <div className="p-4">
-
-                        <h3 className="font-bold text-sm mb-2 line-clamp-2 group-hover:text-primary transition-colors">
-                            {name}
+                    {/* Title & Brand */}
+                    <Link to={`/analysis/${product.product_id}`} className="block mb-4">
+                        <p className="text-xs font-bold uppercase tracking-wider text-slate-400 mb-1">
+                            {product.brand}
+                        </p>
+                        <h3 className="font-black text-base leading-snug text-slate-900 group-hover:text-violet-700 transition-colors line-clamp-2">
+                            {product.product_name}
                         </h3>
+                    </Link>
 
-                        {/* Price */}
-                        <div className="flex items-center gap-2 mb-3">
-
-              <span className="text-lg font-black">
-                ${newPrice}
-              </span>
-
-                            <span className="text-xs text-muted-foreground line-through">
-                ${oldPrice}
-              </span>
+                    {/* Side-by-side Amazon vs Flipkart */}
+                    <div className="grid grid-cols-2 gap-2.5 mb-4">
+                        <div
+                            className={cn(
+                                "rounded-2xl p-3 border transition-colors",
+                                amazonCheaper
+                                    ? "bg-emerald-50/80 border-emerald-300"
+                                    : "bg-slate-50 border-slate-200/80"
+                            )}
+                        >
+                            <div className="flex items-center justify-between gap-1 mb-1">
+                                <span className="text-[10px] font-black uppercase tracking-wider text-slate-600">
+                                    Amazon
+                                </span>
+                                {amazonCheaper && (
+                                    <span className="text-[9px] font-black uppercase px-1.5 py-0.5 rounded bg-emerald-600 text-white">
+                                        Best
+                                    </span>
+                                )}
+                            </div>
+                            <p className={cn("text-sm sm:text-base font-black", amazonCheaper ? "text-emerald-700" : "text-slate-800")}>
+                                {formatINR(product.amazon_price)}
+                            </p>
+                            {product.amazon_url && (
+                                <a
+                                    href={product.amazon_url}
+                                    target="_blank"
+                                    rel="noopener noreferrer"
+                                    className="inline-flex items-center gap-1 text-[10px] font-bold text-violet-600 hover:underline mt-1"
+                                >
+                                    View <ExternalLink className="w-2.5 h-2.5" />
+                                </a>
+                            )}
                         </div>
 
-                        {/* Bottom Meta */}
-                        <div className="flex items-center justify-between text-[10px] text-muted-foreground uppercase font-bold">
-
-                            <div className="flex items-center gap-1">
-
-                                <Clock className="w-3 h-3 text-primary" />
-
-                                Updated 2m ago
+                        <div
+                            className={cn(
+                                "rounded-2xl p-3 border transition-colors",
+                                flipkartCheaper
+                                    ? "bg-emerald-50/80 border-emerald-300"
+                                    : "bg-slate-50 border-slate-200/80"
+                            )}
+                        >
+                            <div className="flex items-center justify-between gap-1 mb-1">
+                                <span className="text-[10px] font-black uppercase tracking-wider text-slate-600">
+                                    Flipkart
+                                </span>
+                                {flipkartCheaper && (
+                                    <span className="text-[9px] font-black uppercase px-1.5 py-0.5 rounded bg-emerald-600 text-white">
+                                        Best
+                                    </span>
+                                )}
                             </div>
-
-                            <div className="flex items-center gap-1">
-
-                                <TrendingDown className="w-3 h-3 text-emerald-500" />
-
-                                Price Drop
-                            </div>
+                            <p className={cn("text-sm sm:text-base font-black", flipkartCheaper ? "text-emerald-700" : "text-slate-800")}>
+                                {formatINR(product.flipkart_price)}
+                            </p>
+                            {product.flipkart_url && (
+                                <a
+                                    href={product.flipkart_url}
+                                    target="_blank"
+                                    rel="noopener noreferrer"
+                                    className="inline-flex items-center gap-1 text-[10px] font-bold text-violet-600 hover:underline mt-1"
+                                >
+                                    View <ExternalLink className="w-2.5 h-2.5" />
+                                </a>
+                            )}
                         </div>
                     </div>
-                </Card>
-            </Link>
+                </div>
+
+                {/* Footer: Savings + Details Link */}
+                <div className="flex items-center justify-between gap-2 pt-3 border-t border-slate-100">
+                    {product.savings > 0 ? (
+                        <span className="inline-flex items-center gap-1 text-xs font-bold text-emerald-600">
+                            <TrendingDown className="w-3.5 h-3.5" />
+                            Save {formatINR(product.savings)} ({product.savings_percent}%)
+                        </span>
+                    ) : (
+                        <span className="text-xs font-semibold text-slate-400">Same price</span>
+                    )}
+
+                    <Link
+                        to={`/analysis/${product.product_id}`}
+                        className="inline-flex items-center gap-1 text-xs font-bold text-violet-600 hover:text-violet-800 transition-colors"
+                    >
+                        Details
+                        <ArrowUpRight className="w-3.5 h-3.5" />
+                    </Link>
+                </div>
+            </Card>
         </motion.div>
     );
 }

@@ -1,164 +1,56 @@
-<<<<<<< HEAD
-# 🚀 PricePeak AI
+# PricePeak
 
-AI-powered smart shopping and price comparison platform.
+AI-powered smart shopping and price comparison platform built with React (Vite), Express, and MySQL.
 
-PricePeak helps users:
-- Compare prices across platforms
-- Track historical product prices
-- Predict future price drops using AI
-- Discover best buying opportunities
-- Analyze products visually with charts
+## Features
 
----
+- Compare product prices across platforms (Amazon, Flipkart, Best Buy, Tata Cliq)
+- Search live listings from MySQL via `/search?q=...`
+- JWT authentication with `bcrypt` password hashing (`/api/auth/register`, `/api/auth/login`)
+- Historical price visualization and comparison UI
 
-# ✨ Features
+## Tech Stack
 
-## 🔍 Smart Product Analysis
-Paste any product URL from:
-- Amazon
-- Flipkart
-- Myntra
-- Meesho
-- Tata Cliq
-- and more...
+- **Frontend:** React, Vite, Tailwind CSS, Framer Motion, Recharts, Lucide React
+- **Backend:** Node.js, Express, MySQL (`mysql2`), `cors`, `dotenv`, `bcryptjs`, `jsonwebtoken`
 
----
+## Environment Variables
 
-## 📈 AI Price Prediction
-- Historical price tracking
-- Future price forecasting
-- Buy signal detection
-- Smart recommendations
+Backend (`.env`):
 
----
-
-## 🛒 Multi Platform Comparison
-Compare products instantly across:
-- Amazon
-- Flipkart
-- Best Buy
-- Tata Cliq
-- etc.
-
----
-
-## 🎨 Modern UI/UX
-- Glassmorphism UI
-- Premium animations
-- Responsive layout
-- Interactive dashboard
-- Dark modern aesthetics
-
----
-
-# ⚙️ Tech Stack
-
-## Frontend
-- React.js
-- Vite
-- Tailwind CSS
-- Framer Motion
-- Recharts
-- Lucide React
-
----
-
-# 📦 Installation
-
-## 1. Extract ZIP
-
-Unzip the project folder.
-
----
-
-## 2. Open Terminal
-
-Navigate to project:
-
-```bash
-cd frontend
+```env
+DB_HOST=your-mysql-host
+DB_PORT=3306
+DB_USER=your-mysql-user
+DB_PASSWORD=your-mysql-password
+DB_NAME=railway
+JWT_SECRET=your-strong-secret
+PORT=3000
+FRONTEND_URL=http://localhost:5173
 ```
 
----
+Frontend (optional, defaults to `http://localhost:3000`):
 
-## 3. Install Dependencies
-
-```bash
-npm install
+```env
+VITE_API_URL=http://localhost:3000
 ```
 
----
+## Setup
 
-## 4. Start Development Server
-
-```bash
-npm run dev
-```
-
----
-
-## 5. Open Browser
-
-Visit:
-
-```bash
-http://localhost:5173
-```
-
----
-
-# 📁 Project Structure
-
-```bash
-src/
-│
-├── app/
-├── components/
-│   ├── cards/
-│   ├── charts/
-│   ├── navigation/
-│   └── ui/
-│
-├── pages/
-├── services/
-├── utils/
-│
-├── App.jsx
-├── main.jsx
-└── index.css
-```
-
----
-
-# 🧠 Future Backend Plans
-
-- Real-time product scraping
-- AI prediction engine
-- Authentication
-- User watchlists
-- Price alerts
-- MongoDB integration
-- Recommendation engine
-
----
-
-# 👨‍💻 Developed By
-
-RADA 
-=======
-# 💰 Pricepeak
-A price tracking app that monitors e-commerce product prices and alerts users when their target price is reached.
-
-## 🚧 Status
-Backend logic is complete. Frontend is currently under development.
-
-## ⚙️ Features
-- Track product prices over time
-- Set target price thresholds
-- Automated alerts when price drops
-- Price history storage and retrieval
-
-## 🛠️ Stack
-JavaScript • Node.js • *(Frontend — Coming Soon)*
->>>>>>> 30a28d53ad25ec77f78c92de01df2a9e29d7b8ed
+1. Install dependencies:
+   ```bash
+   npm install
+   ```
+2. Load `schema.sql` into your MySQL database (or run `node db/init.js`).
+3. Start the backend server:
+   ```bash
+   npm start
+   ```
+4. Start the frontend dev server:
+   ```bash
+   npm run dev
+   ```
+5. Build for production:
+   ```bash
+   npm run build
+   ```
